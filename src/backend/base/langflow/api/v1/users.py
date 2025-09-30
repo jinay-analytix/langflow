@@ -1,15 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from langflow.api.utils import CurrentActiveUser, DbSession
 from langflow.api.v1.schemas import UsersResponse
-from langflow.initial_setup.setup import get_or_create_default_folder
 from langflow.services.auth.utils import (
     get_current_active_superuser,
     get_password_hash,
@@ -24,25 +22,28 @@ router = APIRouter(tags=["Users"], prefix="/users")
 
 @router.post("/", response_model=UserRead, status_code=201)
 async def add_user(
-    user: UserCreate,
-    session: DbSession,
+    user: UserCreate,  # noqa: ARG001
+    session: DbSession,  # noqa: ARG001
 ) -> User:
-    """Add a new user to the database."""
-    new_user = User.model_validate(user, from_attributes=True)
-    try:
-        new_user.password = get_password_hash(user.password)
-        new_user.is_active = get_settings_service().auth_settings.NEW_USER_IS_ACTIVE
-        session.add(new_user)
-        await session.commit()
-        await session.refresh(new_user)
-        folder = await get_or_create_default_folder(session, new_user.id)
-        if not folder:
-            raise HTTPException(status_code=500, detail="Error creating default project")
-    except IntegrityError as e:
-        await session.rollback()
-        raise HTTPException(status_code=400, detail="This username is unavailable.") from e
+    """User registration is disabled. Users are created automatically via Microsoft SSO."""
+    settings_service = get_settings_service()
 
-    return new_user
+    # Check if Microsoft OAuth is enabled
+    if not settings_service.auth_settings.MICROSOFT_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=(
+                "User registration is disabled and Microsoft SSO is not configured. Please contact your administrator."
+            ),
+        )
+
+    # Always reject manual user creation
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=(
+            "Manual user registration is disabled. Users are created automatically when logging in with Microsoft SSO."
+        ),
+    )
 
 
 @router.get("/whoami", response_model=UserRead)

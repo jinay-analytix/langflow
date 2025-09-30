@@ -22,7 +22,10 @@ export function AppInitPage() {
 
   const { isFetched: isLoaded } = useCustomPrimaryLoading();
 
-  const { isFetched, refetch } = useGetAutoLogin({ enabled: isLoaded });
+  // Auto-login is disabled - only Microsoft SSO authentication is allowed
+  // Set isFetched to true immediately to allow other queries to run
+  const { refetch } = useGetAutoLogin({ enabled: false });
+  const isFetched = true; // Since auto-login is disabled, mark as fetched to allow other queries
   useGetVersionQuery({ enabled: isFetched });
   const { isFetched: isConfigFetched } = useGetConfig({ enabled: isFetched });
   useGetGlobalVariables({ enabled: isFetched });
@@ -38,7 +41,7 @@ export function AppInitPage() {
     }
 
     if (isConfigFetched) {
-      refetch();
+      // refetch() disabled - auto-login is not used with Microsoft SSO
       refetchExamples();
     }
   }, [isFetched, isConfigFetched]);

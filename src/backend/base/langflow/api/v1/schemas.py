@@ -454,3 +454,14 @@ class MCPProjectResponse(BaseModel):
 
 class MCPInstallRequest(BaseModel):
     client: str
+
+
+class MicrosoftUserInfo(BaseModel):
+    """Microsoft Graph API user information response."""
+
+    id: str
+    displayName: str | None = None  # noqa: N815
+    mail: str | None = None
+    userPrincipalName: str  # noqa: N815
+    givenName: str | None = None  # noqa: N815
+    surname: str | None = None

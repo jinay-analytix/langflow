@@ -71,6 +71,16 @@ class AuthSettings(BaseSettings):
     COOKIE_DOMAIN: str | None = None
     """The domain attribute of the cookies. If None, the domain is not set."""
 
+    # Microsoft OAuth Settings
+    MICROSOFT_TENANT_ID: str | None = None
+    """Microsoft Azure tenant ID for OAuth authentication."""
+    MICROSOFT_CLIENT_ID: str | None = None
+    """Microsoft Azure application client ID for OAuth authentication."""
+    MICROSOFT_CLIENT_SECRET: SecretStr | None = None
+    """Microsoft Azure application client secret for OAuth authentication."""
+    MICROSOFT_ENABLED: bool = False
+    """Enable Microsoft OAuth authentication. Set to True to allow Microsoft SSO login."""
+
     pwd_context: CryptContext = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
     model_config = SettingsConfigDict(validate_assignment=True, extra="ignore", env_prefix="LANGFLOW_")

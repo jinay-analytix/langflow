@@ -37,25 +37,8 @@ export const useGetAutoLogin: useQueryFunctionType<undefined, undefined> = (
   const retryTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   async function getAutoLoginFn(): Promise<null> {
-    try {
-      const response = await api.get<Users>(`${getURL("AUTOLOGIN")}`);
-      const user = response.data;
-      if (user && user["access_token"]) {
-        user["refresh_token"] = "auto";
-        login(user["access_token"], "auto");
-        setUserData(user);
-        setAutoLogin(true);
-        resetTimer();
-      }
-    } catch (e) {
-      const error = e as AxiosError;
-      if (error.name !== "CanceledError") {
-        setAutoLogin(false);
-        if (!isLoginPage) {
-          await handleAutoLoginError();
-        }
-      }
-    }
+    // Auto-login is completely disabled for Microsoft-only authentication
+    setAutoLogin(false);
     return null;
   }
 
@@ -107,6 +90,7 @@ export const useGetAutoLogin: useQueryFunctionType<undefined, undefined> = (
 
   const queryResult = query(["useGetAutoLogin"], getAutoLoginFn, {
     refetchOnWindowFocus: false,
+    enabled: false, // Always disabled - only Microsoft SSO authentication allowed
     ...options,
   });
 

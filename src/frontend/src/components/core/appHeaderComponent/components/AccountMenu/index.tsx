@@ -35,7 +35,16 @@ export const AccountMenu = () => {
   }));
 
   const handleLogout = () => {
-    mutationLogout();
+    mutationLogout(undefined, {
+      onSuccess: () => {
+        navigate("/login");
+      },
+      onError: (error) => {
+        console.error("Logout error:", error);
+        // Even if logout API fails, still redirect to login page
+        navigate("/login");
+      },
+    });
   };
 
   const isLatestVersion = (() => {
@@ -167,13 +176,11 @@ export const AccountMenu = () => {
             </div>
           </div>
 
-          {!autoLogin && (
-            <div>
-              <HeaderMenuItemButton onClick={handleLogout} icon="log-out">
-                Logout
-              </HeaderMenuItemButton>
-            </div>
-          )}
+          <div>
+            <HeaderMenuItemButton onClick={handleLogout} icon="log-out">
+              Logout
+            </HeaderMenuItemButton>
+          </div>
         </div>
       </HeaderMenuItems>
     </HeaderMenu>

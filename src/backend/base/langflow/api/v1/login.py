@@ -7,116 +7,61 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from langflow.api.utils import DbSession
 from langflow.api.v1.schemas import Token
-from langflow.initial_setup.setup import get_or_create_default_folder
 from langflow.services.auth.utils import (
-    authenticate_user,
     create_refresh_token,
-    create_user_longterm_token,
-    create_user_tokens,
 )
-from langflow.services.database.models.user.crud import get_user_by_id
-from langflow.services.deps import get_settings_service, get_variable_service
+from langflow.services.deps import get_settings_service
 
 router = APIRouter(tags=["Login"])
 
 
 @router.post("/login", response_model=Token)
 async def login_to_get_access_token(
-    response: Response,
-    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
-    db: DbSession,
+    response: Response,  # noqa: ARG001
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],  # noqa: ARG001
+    db: DbSession,  # noqa: ARG001
 ):
-    auth_settings = get_settings_service().auth_settings
-    try:
-        user = await authenticate_user(form_data.username, form_data.password, db)
-    except Exception as exc:
-        if isinstance(exc, HTTPException):
-            raise
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
-        ) from exc
+    """Username/password login is disabled. Use Microsoft SSO instead."""
+    settings_service = get_settings_service()
 
-    if user:
-        tokens = await create_user_tokens(user_id=user.id, db=db, update_last_login=True)
-        response.set_cookie(
-            "refresh_token_lf",
-            tokens["refresh_token"],
-            httponly=auth_settings.REFRESH_HTTPONLY,
-            samesite=auth_settings.REFRESH_SAME_SITE,
-            secure=auth_settings.REFRESH_SECURE,
-            expires=auth_settings.REFRESH_TOKEN_EXPIRE_SECONDS,
-            domain=auth_settings.COOKIE_DOMAIN,
+    # Check if Microsoft OAuth is enabled
+    if not settings_service.auth_settings.MICROSOFT_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=(
+                "Username/password authentication is disabled. Microsoft SSO authentication "
+                "is not configured. Please contact your administrator."
+            ),
         )
-        response.set_cookie(
-            "access_token_lf",
-            tokens["access_token"],
-            httponly=auth_settings.ACCESS_HTTPONLY,
-            samesite=auth_settings.ACCESS_SAME_SITE,
-            secure=auth_settings.ACCESS_SECURE,
-            expires=auth_settings.ACCESS_TOKEN_EXPIRE_SECONDS,
-            domain=auth_settings.COOKIE_DOMAIN,
-        )
-        response.set_cookie(
-            "apikey_tkn_lflw",
-            str(user.store_api_key),
-            httponly=auth_settings.ACCESS_HTTPONLY,
-            samesite=auth_settings.ACCESS_SAME_SITE,
-            secure=auth_settings.ACCESS_SECURE,
-            expires=None,  # Set to None to make it a session cookie
-            domain=auth_settings.COOKIE_DOMAIN,
-        )
-        await get_variable_service().initialize_user_variables(user.id, db)
-        # Create default project for user if it doesn't exist
-        _ = await get_or_create_default_folder(db, user.id)
-        return tokens
+
+    # Always reject username/password login
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Incorrect username or password",
-        headers={"WWW-Authenticate": "Bearer"},
+        detail="Username/password authentication is disabled. Please use Microsoft SSO authentication instead.",
     )
 
 
 @router.get("/auto_login")
-async def auto_login(response: Response, db: DbSession):
-    auth_settings = get_settings_service().auth_settings
+async def auto_login(response: Response, db: DbSession):  # noqa: ARG001
+    """Auto-login is disabled. Only Microsoft SSO authentication is allowed."""
+    settings_service = get_settings_service()
 
-    if auth_settings.AUTO_LOGIN:
-        user_id, tokens = await create_user_longterm_token(db)
-        response.set_cookie(
-            "access_token_lf",
-            tokens["access_token"],
-            httponly=auth_settings.ACCESS_HTTPONLY,
-            samesite=auth_settings.ACCESS_SAME_SITE,
-            secure=auth_settings.ACCESS_SECURE,
-            expires=None,  # Set to None to make it a session cookie
-            domain=auth_settings.COOKIE_DOMAIN,
+    # Check if Microsoft OAuth is enabled
+    if not settings_service.auth_settings.MICROSOFT_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": (
+                    "Auto login is disabled and Microsoft SSO is not configured. Please contact your administrator."
+                ),
+                "auto_login": False,
+            },
         )
 
-        user = await get_user_by_id(db, user_id)
-
-        if user:
-            if user.store_api_key is None:
-                user.store_api_key = ""
-
-            response.set_cookie(
-                "apikey_tkn_lflw",
-                str(user.store_api_key),  # Ensure it's a string
-                httponly=auth_settings.ACCESS_HTTPONLY,
-                samesite=auth_settings.ACCESS_SAME_SITE,
-                secure=auth_settings.ACCESS_SECURE,
-                expires=None,  # Set to None to make it a session cookie
-                domain=auth_settings.COOKIE_DOMAIN,
-            )
-
-        return tokens
-
+    # Always reject auto-login
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail={
-            "message": "Auto login is disabled. Please enable it in the settings",
-            "auto_login": False,
-        },
+        detail={"message": "Auto login is disabled. Please use Microsoft SSO authentication.", "auto_login": False},
     )
 
 

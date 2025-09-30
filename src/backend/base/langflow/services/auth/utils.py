@@ -140,6 +140,15 @@ async def ws_api_key_security(
     )
 
 
+def is_jwt_token(token_string: str) -> bool:
+    """Check if a string is a JWT token format (has 3 parts separated by dots)."""
+    if not token_string:
+        return False
+    parts = token_string.split(".")
+    jwt_parts_count = 3
+    return len(parts) == jwt_parts_count and all(part for part in parts)
+
+
 async def get_current_user(
     token: Annotated[str, Security(oauth2_login)],
     query_param: Annotated[str, Security(api_key_query)],
@@ -148,6 +157,21 @@ async def get_current_user(
 ) -> User:
     if token:
         return await get_current_user_by_jwt(token, db)
+
+    # Check if header_param or query_param is a JWT token
+    jwt_token = None
+    if header_param and is_jwt_token(header_param):
+        jwt_token = header_param
+    elif query_param and is_jwt_token(query_param):
+        jwt_token = query_param
+
+    if jwt_token:
+        try:
+            return await get_current_user_by_jwt(jwt_token, db)
+        except HTTPException:
+            # If JWT validation fails, continue to API key validation
+            pass
+
     user = await api_key_security(query_param, header_param)
     if user:
         return user

@@ -134,11 +134,16 @@ class DatabaseService(Service):
             else:
                 logger.error(f"Invalid poolclass '{poolclass_key}' specified. Using default pool class.")
 
-        return create_async_engine(
+        engine = create_async_engine(
             self.database_url,
             connect_args=self._get_connect_args(),
             **kwargs,
         )
+
+        # Register event listener to convert timezone-aware datetimes
+        event.listen(engine.sync_engine, "before_execute", self._convert_timezone_aware_datetimes)
+
+        return engine
 
     @retry(wait=wait_fixed(2), stop=stop_after_attempt(10))
     def _create_engine_with_retry(self) -> AsyncEngine:
@@ -158,6 +163,11 @@ class DatabaseService(Service):
             }
         # For PostgreSQL, set the timezone to UTC
         if settings.database_url and settings.database_url.startswith(("postgresql", "postgres")):
+            # Check if using asyncpg driver (which doesn't support 'options' parameter)
+            if "asyncpg" in settings.database_url:
+                # For asyncpg, configure timezone handling to work with existing TIMESTAMP WITHOUT TIME ZONE columns
+                return {"server_settings": {"timezone": "UTC"}}
+            # For psycopg, use the options parameter
             return {"options": "-c timezone=utc"}
         return {}
 
@@ -182,6 +192,41 @@ class DatabaseService(Service):
                             logger.error(f"Failed to set PRAGMA {pragma}")
                 finally:
                     cursor.close()
+
+    def _convert_timezone_aware_datetimes(self, conn, clauseelement, multiparams, params, execution_options):  # noqa: ARG002
+        """Convert timezone-aware datetime objects to timezone-naive for compatibility with PostgreSQL."""
+        modified = False
+
+        # Convert parameters in multiparams (bulk operations)
+        if multiparams:
+            for param_dict in multiparams:
+                if isinstance(param_dict, dict):
+                    for key, value in list(param_dict.items()):
+                        converted_value = self._convert_datetime_value(value)
+                        if converted_value is not value:
+                            param_dict[key] = converted_value
+                            modified = True
+
+        # Convert parameters in params (single operations)
+        if params and isinstance(params, dict):
+            for key, value in list(params.items()):
+                converted_value = self._convert_datetime_value(value)
+                if converted_value is not value:
+                    params[key] = converted_value
+                    modified = True
+
+        if modified:
+            logger.debug("Converted timezone-aware datetimes to timezone-naive")
+
+        return clauseelement, multiparams, params
+
+    def _convert_datetime_value(self, value):
+        """Convert a single datetime value if it's timezone-aware."""
+        if isinstance(value, datetime) and value.tzinfo is not None:
+            # Convert timezone-aware datetime to timezone-naive UTC datetime
+            utc_dt = value.astimezone(timezone.utc)
+            return utc_dt.replace(tzinfo=None)
+        return value
 
     @asynccontextmanager
     async def with_session(self):

@@ -3,6 +3,9 @@
   "version": "1.6.0",
   "private": true,
   "dependencies": {
+    "@azure/msal": "^1.4.5",
+    "@azure/msal-browser": "^4.21.1",
+    "@azure/msal-react": "^3.0.20",
     "@chakra-ui/number-input": "^2.1.2",
     "@headlessui/react": "^2.0.4",
     "@hookform/resolvers": "^3.6.0",

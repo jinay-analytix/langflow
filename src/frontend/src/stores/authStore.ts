@@ -5,6 +5,7 @@ import { create } from "zustand";
 import {
   LANGFLOW_ACCESS_TOKEN,
   LANGFLOW_API_TOKEN,
+  LANGFLOW_AUTO_LOGIN_OPTION,
 } from "@/constants/constants";
 import type { AuthStoreType } from "@/types/zustand/auth";
 
@@ -28,6 +29,14 @@ const useAuthStore = create<AuthStoreType>((set, get) => ({
     set({ authenticationErrorCount }),
 
   logout: async () => {
+    // Clear cookies
+    cookies.remove(LANGFLOW_ACCESS_TOKEN);
+    cookies.remove(LANGFLOW_API_TOKEN);
+    cookies.remove(LANGFLOW_AUTO_LOGIN_OPTION);
+    cookies.remove("refresh_token_lf");
+    cookies.remove("access_token_lf");
+    cookies.remove("apikey_tkn_lflw");
+
     get().setIsAuthenticated(false);
     get().setIsAdmin(false);
 

@@ -3,6 +3,9 @@ import {
   IS_AUTO_LOGIN,
   LANGFLOW_AUTO_LOGIN_OPTION,
 } from "@/constants/constants";
+import { useMicrosoftAuth } from "@/hooks/useMicrosoftAuth";
+import { useMsal } from "@/hooks/useMsal";
+import useAlertStore from "@/stores/alertStore";
 import useAuthStore from "@/stores/authStore";
 import useFlowStore from "@/stores/flowStore";
 import useFlowsManagerStore from "@/stores/flowsManagerStore";
@@ -19,7 +22,10 @@ export const useLogout: useMutationFunctionType<undefined, void> = (
   const { mutate, queryClient } = UseRequestProcessor();
   const cookies = new Cookies();
   const logout = useAuthStore((state) => state.logout);
+  const setSuccessData = useAlertStore((state) => state.setSuccessData);
   const isAutoLoginEnv = IS_AUTO_LOGIN;
+  const msalInstance = useMsal();
+  const { logoutFromMicrosoft } = useMicrosoftAuth({ msalInstance });
 
   async function logoutUser(): Promise<any> {
     const autoLogin =
@@ -35,16 +41,33 @@ export const useLogout: useMutationFunctionType<undefined, void> = (
   }
 
   const mutation = mutate(["useLogout"], logoutUser, {
-    onSuccess: () => {
+    onSuccess: async () => {
+      // Logout from Langflow
       logout();
+
+      // Also logout from Microsoft if user is authenticated with Microsoft
+      try {
+        if (msalInstance && msalInstance.getActiveAccount()) {
+          await logoutFromMicrosoft();
+        }
+      } catch (error) {
+        console.error("Microsoft logout failed:", error);
+        // Don't throw error, continue with normal logout
+      }
 
       useFlowStore.getState().resetFlowState();
       useFlowsManagerStore.getState().resetStore();
       useFolderStore.getState().resetStore();
 
-      queryClient.invalidateQueries({ queryKey: ["useGetRefreshFlowsQuery"] });
-      queryClient.invalidateQueries({ queryKey: ["useGetFolders"] });
-      queryClient.invalidateQueries({ queryKey: ["useGetFolder"] });
+      // Clear React Query cache to prevent any queries from refetching without auth
+      queryClient.clear();
+      // Re-fetch only the Microsoft auth status to update the login state
+      queryClient.invalidateQueries({ queryKey: ["microsoftAuthStatus"] });
+
+      // Show success message
+      setSuccessData({
+        title: "Logged out successfully",
+      });
     },
     onError: (error) => {
       console.error(error);
